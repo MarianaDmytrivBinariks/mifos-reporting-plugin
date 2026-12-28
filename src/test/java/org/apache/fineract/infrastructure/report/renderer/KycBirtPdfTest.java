@@ -16,13 +16,17 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
+import org.apache.fineract.infrastructure.report.ClientNameSample;
 import org.apache.fineract.infrastructure.report.config.BirtPluginProperties;
 import org.apache.fineract.infrastructure.report.service.KycReportDataService;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.eclipse.birt.core.framework.Platform;
 import org.eclipse.birt.report.engine.api.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.parser.PdfTextExtractor;
@@ -52,41 +56,16 @@ class KycBirtPdfTest {
         Platform.shutdown();
     }
 
+    /** Runs a KYC report over {@code rows} and renders it with the plugin's PDF renderer. */
     @SuppressWarnings("unchecked")
-    @ParameterizedTest
-    @ValueSource(strings = {"KYCNaturalPerson", "KYCLegalPerson"})
-    void generatesParseablePdfUsingTheExistingBirtRenderer(String report) throws Exception {
+    private byte[] renderPdf(String report, List<Map<String, String>> rows) throws Exception {
         var design = engine.openReportDesign("birt/reports/" + report + ".rptdesign");
         var document = temp.resolve(report + ".rptdocument");
         var task = engine.createRunTask(design);
         try {
             task.setErrorHandlingOption(IEngineTask.CANCEL_ON_ERROR);
             task.setParameterValue("clientId", "7");
-            task.getAppContext()
-                    .put(
-                            KycReportDataService.APP_CONTEXT_KEY,
-                            List.of(
-                                    Map.of(
-                                            "section",
-                                            "Client information",
-                                            "label",
-                                            "Client name",
-                                            "value",
-                                            "María Müller <script>alert(1)</script>"),
-                                    Map.of(
-                                            "section",
-                                            "External KYC verification",
-                                            "label",
-                                            "Latest saved status",
-                                            "value",
-                                            "Not recorded"),
-                                    Map.of(
-                                            "section",
-                                            "Document validation",
-                                            "label",
-                                            "Saved validation status",
-                                            "value",
-                                            "INCOMPLETE")));
+            task.getAppContext().put(KycReportDataService.APP_CONTEXT_KEY, rows);
             task.run(document.toString());
             assertTrue(task.getErrors().isEmpty(), () -> task.getErrors().toString());
         } finally {
@@ -100,7 +79,37 @@ class KycBirtPdfTest {
             assertEquals("application/pdf", response.getMediaType().toString());
             ((StreamingOutput) response.getEntity()).write(output);
         }
-        byte[] pdf = output.toByteArray();
+        assertFalse(Files.exists(document), "Sensitive temporary report document must be deleted after streaming");
+        return output.toByteArray();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"KYCNaturalPerson", "KYCLegalPerson"})
+    void generatesParseablePdfUsingTheExistingBirtRenderer(String report) throws Exception {
+        byte[] pdf = renderPdf(
+                report,
+                List.of(
+                        Map.of(
+                                "section",
+                                "Client information",
+                                "label",
+                                "Client name",
+                                "value",
+                                "María Müller <script>alert(1)</script>"),
+                        Map.of(
+                                "section",
+                                "External KYC verification",
+                                "label",
+                                "Latest saved status",
+                                "value",
+                                "Not recorded"),
+                        Map.of(
+                                "section",
+                                "Document validation",
+                                "label",
+                                "Saved validation status",
+                                "value",
+                                "INCOMPLETE")));
         assertTrue(new String(pdf, 0, 8, StandardCharsets.US_ASCII).startsWith("%PDF-"));
         try (var reader = new PdfReader(pdf)) {
             assertTrue(reader.getNumberOfPages() > 0);
@@ -127,6 +136,36 @@ class KycBirtPdfTest {
             assertTrue(text.contains("INCOMPLETE"), text);
             assertFalse(text.contains("APPROVED"), text);
         }
-        assertFalse(Files.exists(document), "Sensitive temporary report document must be deleted after streaming");
+    }
+
+    private void assertNameInPdf(String report, ClientNameSample name) throws Exception {
+        byte[] pdf = renderPdf(
+                report,
+                List.of(Map.of("section", "Client information", "label", "Client name", "value", name.fullName())));
+
+        try (var document = Loader.loadPDF(pdf)) {
+            String text = new PDFTextStripper().getText(document);
+            assertTrue(text.contains(name.fullName()), () -> name + " name is incomplete in the PDF: " + text);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ClientNameSample.class,
+            mode = EnumSource.Mode.EXCLUDE,
+            names = {"KOREAN", "NEPALI"})
+    void clientNameIsCompleteInThePdf(ClientNameSample name) throws Exception {
+        assertNameInPdf("KYCNaturalPerson", name);
+        assertNameInPdf("KYCLegalPerson", name);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ClientNameSample.class,
+            names = {"KOREAN", "NEPALI"})
+    @Disabled("MX-848: the name is dropped from the PDF; the shipped fonts have no Korean or Devanagari letters")
+    void nonLatinClientNameIsCompleteInThePdf(ClientNameSample name) throws Exception {
+        assertNameInPdf("KYCNaturalPerson", name);
+        assertNameInPdf("KYCLegalPerson", name);
     }
 }

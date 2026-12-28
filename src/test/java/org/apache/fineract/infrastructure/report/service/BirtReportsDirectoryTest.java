@@ -72,7 +72,7 @@ class BirtReportsDirectoryTest {
     }
 
     @Test
-    @DisplayName("Writes go to a directory named for the authenticated tenant")
+    @DisplayName("UPL-01: Writes go to a directory named for the authenticated tenant")
     void writeGoesToTheTenantDirectory() throws Exception {
         Path target = reportsDirectory.resolveForWrite("Active Loans.rptdesign");
 
@@ -81,7 +81,7 @@ class BirtReportsDirectoryTest {
     }
 
     @Test
-    @DisplayName("Two tenants resolve to two different destinations for the same file name")
+    @DisplayName("TEN-02: Two tenants resolve to two different destinations for the same file name")
     void twoTenantsGetSeparateDestinations() throws Exception {
         Path forTenantA = reportsDirectory.resolveForWrite("Active Loans.rptdesign");
 
@@ -100,13 +100,13 @@ class BirtReportsDirectoryTest {
                 "nested/escaped.rptdesign",
                 "/etc/escaped.rptdesign"
             })
-    @DisplayName("A name that leaves the tenant directory is refused")
+    @DisplayName("UPL-07: A name that leaves the tenant directory is refused")
     void refusesNamesLeavingTheTenantDirectory(String fileName) {
         assertThrows(IllegalArgumentException.class, () -> reportsDirectory.resolveForWrite(fileName));
     }
 
     @Test
-    @DisplayName("A read finds the tenant's own design before the shared one")
+    @DisplayName("TEN-03: A read finds the tenant's own design before the shared one")
     void readPrefersTheTenantDesign() throws Exception {
         Files.writeString(baseDir.resolve("Active Loans.rptdesign"), "shared");
         Path tenantDesign = Files.createDirectories(baseDir.resolve(TENANT_A)).resolve("Active Loans.rptdesign");
@@ -117,7 +117,7 @@ class BirtReportsDirectoryTest {
     }
 
     @Test
-    @DisplayName("A read falls back to the shared directory for designs installed by hand")
+    @DisplayName("TEN-03: A read falls back to the shared directory for designs installed by hand")
     void readFallsBackToTheSharedDirectory() throws Exception {
         Path shared = baseDir.resolve("Active Loans.rptdesign");
         Files.writeString(shared, "shared");
@@ -126,7 +126,7 @@ class BirtReportsDirectoryTest {
     }
 
     @Test
-    @DisplayName("One tenant cannot read another tenant's design")
+    @DisplayName("TEN-01: One tenant cannot read another tenant's design")
     void oneTenantCannotReadAnothersDesign() throws Exception {
         Path tenantADesign = Files.createDirectories(baseDir.resolve(TENANT_A)).resolve("Private.rptdesign");
         Files.writeString(tenantADesign, "tenant A only");
@@ -143,7 +143,7 @@ class BirtReportsDirectoryTest {
      * directly in the directory it was resolved against.
      */
     @Test
-    @DisplayName("A nested name naming another tenant's directory is refused")
+    @DisplayName("TEN-01: A nested name naming another tenant's directory is refused")
     void refusesANestedNameNamingAnotherTenant() throws Exception {
         Path tenantADesign = Files.createDirectories(baseDir.resolve(TENANT_A)).resolve("Private.rptdesign");
         Files.writeString(tenantADesign, "tenant A only");
@@ -154,7 +154,7 @@ class BirtReportsDirectoryTest {
     }
 
     @Test
-    @DisplayName("The base directory comes from the BIRT external service configuration first")
+    @DisplayName("TEN-05: The base directory comes from the BIRT external service configuration first")
     void baseDirectoryPrefersTheExternalServiceConfiguration() throws Exception {
         Path configured = Files.createDirectories(baseDir.resolve("configured"));
         when(jdbcTemplate.queryForObject(anyString(), eq(String.class))).thenReturn(configured.toString());

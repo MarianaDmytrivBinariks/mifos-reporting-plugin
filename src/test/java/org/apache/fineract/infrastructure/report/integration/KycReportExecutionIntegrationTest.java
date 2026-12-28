@@ -179,6 +179,50 @@ class KycReportExecutionIntegrationTest extends BirtIntegrationTestBase {
     }
 
     @Test
+    void personReportPrintsTheSavedClientData() throws Exception {
+        long client = FineractTestData.person(
+                "Filled", "KycPerson", "17 May 1990", "380501112233", "filled.person@example.com");
+        FineractTestData.identityDocument(client, "E2E Passport", "KYC-778899", "03 March 2021", "02 March 2031");
+
+        String text = pdfText(report(DEFAULT_TENANT, ADMIN, "KYCNaturalPerson", client)
+                .then()
+                .statusCode(200)
+                .extract()
+                .asByteArray());
+
+        for (String value : new String[] {
+            "Filled KycPerson",
+            "PERSON",
+            "Head Office",
+            "2024-01-01",
+            "1990-05-17",
+            "380501112233",
+            "filled.person@example.com",
+            "E2E Passport",
+            "KYC-778899",
+            "2021-03-03",
+            "2031-03-02"
+        }) {
+            assertTrue(text.contains(value), () -> value + " is missing in: " + text);
+        }
+    }
+
+    @Test
+    void entityReportPrintsTheSavedCompanyData() throws Exception {
+        long client = FineractTestData.entity("Filled KycCompany", "INC-445566", "31 December 2035");
+
+        String text = pdfText(report(DEFAULT_TENANT, ADMIN, "KYCLegalPerson", client)
+                .then()
+                .statusCode(200)
+                .extract()
+                .asByteArray());
+
+        for (String value : new String[] {"Filled KycCompany", "ENTITY", "INC-445566", "2035-12-31"}) {
+            assertTrue(text.contains(value), () -> value + " is missing in: " + text);
+        }
+    }
+
+    @Test
     void permissionsAndOfficeScopeAreEnforcedByRealCoreServices() {
         report(DEFAULT_TENANT, noReport, "KYCNaturalPerson", person).then().statusCode(403);
         report(DEFAULT_TENANT, noClient, "KYCNaturalPerson", person).then().statusCode(403);
